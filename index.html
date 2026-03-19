@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bima Sakti</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#000; overflow:hidden; font-family: monospace; }
+
+  #c { display:block; width:100vw; height:100vh; }
+
+  #cam-wrap {
+    position:fixed; bottom:16px; right:16px;
+    width:140px; height:105px;
+    border-radius:10px; overflow:hidden;
+    border:1px solid rgba(120,180,255,0.35);
+    box-shadow:0 0 18px rgba(80,160,255,0.25);
+    z-index:20;
+  }
+  #vid {
+    width:100%; height:100%;
+    object-fit:cover;
+    transform:scaleX(-1);
+  }
+  #hc {
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    transform:scaleX(-1);
+  }
+
+  #hud {
+    position:fixed; top:14px; left:16px;
+    z-index:20; color:rgba(140,200,255,0.75);
+    font-size:11px; line-height:1.9;
+    letter-spacing:.08em; pointer-events:none;
+    text-shadow:0 0 8px rgba(80,160,255,0.6);
+  }
+  #hud b { color:#88ccff; }
+
+  #gesture-lbl {
+    position:fixed; bottom:16px; left:16px;
+    z-index:20; font-size:12px;
+    color:rgba(140,200,255,0.8);
+    letter-spacing:.1em; pointer-events:none;
+    text-shadow:0 0 8px rgba(80,160,255,0.7);
+    line-height:1.7;
+  }
+
+  #overlay {
+    position:fixed; inset:0; background:#000;
+    z-index:50; display:flex;
+    flex-direction:column; align-items:center; justify-content:center; gap:18px;
+  }
+  #overlay h1 {
+    font-size:22px; letter-spacing:.25em;
+    background:linear-gradient(135deg,#60cfff,#b47afa);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  #overlay p { font-size:11px; color:rgba(140,190,255,.55); letter-spacing:.12em; text-align:center; line-height:1.9; }
+  #btn {
+    padding:11px 28px; background:transparent;
+    border:1px solid rgba(100,180,255,.5);
+    color:#70c0ff; font-size:12px; letter-spacing:.18em;
+    cursor:pointer; border-radius:6px; transition:.25s;
+  }
+  #btn:hover { background:rgba(100,180,255,.12); box-shadow:0 0 16px rgba(80,160,255,.3); }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="cam-wrap">
+  <video id="vid" autoplay muted playsinline></video>
+  <canvas id="hc"></canvas>
+</div>
+
+<div id="hud">
+  BIMA SAKTI<br>
+  HAND: <b id="hs">—</b><br>
+  ZOOM: <b id="zv">1.0×</b><br>
+  ROT:  <b id="rv">0°</b>
+</div>
+
+<div id="gesture-lbl">gerakkan tangan di kamera ✋</div>
+
+<div id="overlay">
+  <h1>✦ BIMA SAKTI ✦</h1>
+  <p>Galaksi interaktif dengan gerakan tangan<br>via kamera depan HP</p>
+  <button id="btn" onclick="startCam()">▶ AKTIFKAN KAMERA</button>
+  <p id="errtxt" style="color:#f47;display:none"></p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+// ═══════════════════════════════════════════
+//  CANVAS SETUP
+// ═══════════════════════════════════════════
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+let W, H, cx, cy, R;
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W/2; cy = H/2;
+  R  = Math.min(W, H) * 0.40;
+  buildGalaxy();
+}
+
+// ═══════════════════════════════════════════
+//  GALAXY BUILDER
+// ═══════════════════════════════════════════
+const stars = [];
+const dust  = [];
+
+const STAR_COLORS = [
+  '#ffffff','#ddeeff','#bbddff','#ccbbff',
+  '#ffe8bb','#ffddcc','#aaeeff','#ffffff'
+];
+const CORE_COLORS = ['#fff8cc','#ffdd88','#ffcc44','#ffaa22'];
+
+function rand(a,b){ return a + Math.random()*(b-a); }
+
+function buildGalaxy() {
+  stars.length = 0;
+  dust.length  = 0;
+
+  const ARMS  = 3;
+  const TWIST = 3.8;
+  const TOTAL = 5500;
+
+  // Spiral arms
+  for (let i = 0; i < TOTAL; i++) {
+    const arm    = i % ARMS;
+    const t      = Math.random();
+    const r      = Math.pow(t, 0.55) * R;
+    const angle  = (arm / ARMS) * Math.PI * 2 + t * TWIST;
+    const spread = (1 - t * 0.6) * R * 0.09;
+
+    stars.push({
+      x: Math.cos(angle) * r + rand(-spread, spread),
+      y: (Math.sin(angle) * r + rand(-spread, spread)) * 0.40,
+      sz: rand(0.3, Math.random() > 0.96 ? 2.2 : 1.3),
+      col: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
+      a: rand(0.4, 1.0),
+      tw: rand(0, Math.PI * 2),
+      ts: rand(0.5, 1.8),
+    });
+  }
+
+  // Central bulge
+  for (let i = 0; i < 900; i++) {
+    const r = Math.pow(Math.random(), 1.6) * R * 0.17;
+    const a = Math.random() * Math.PI * 2;
+    stars.push({
+      x: Math.cos(a) * r,
+      y: Math.sin(a) * r * 0.45,
+      sz: rand(0.3, 2.0),
+      col: CORE_COLORS[Math.floor(Math.random() * CORE_COLORS.length)],
+      a: rand(0.5, 1.0),
+      tw: rand(0, Math.PI * 2),
+      ts: rand(0.3, 1.2),
+    });
+  }
+
+  // Dust
+  for (let i = 0; i < 1000; i++) {
+    const arm   = i % ARMS;
+    const t     = Math.random();
+    const r     = Math.pow(t, 0.5) * R * 0.92;
+    const angle = (arm / ARMS) * Math.PI * 2 + t * TWIST + 0.3;
+    const sp    = (1 - t * 0.5) * R * 0.11;
+    dust.push({
+      x: Math.cos(angle) * r + rand(-sp, sp),
+      y: (Math.sin(angle) * r + rand(-sp, sp)) * 0.40,
+      sz: rand(5, 20),
+      a: rand(0.02, 0.07),
+    });
+  }
+}
+
+// Fixed background stars
+const BG = Array.from({length:700}, () => ({
+  x: Math.random(), y: Math.random(),
+  s: rand(0.15, 0.7), a: rand(0.15, 0.5)
+}));
+
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+const S = {
+  rotY: 0, rotX: 0,
+  targetRotY: 0, targetRotX: 0,
+  zoom: 1, targetZoom: 1, baseZoom: 1,
+  handPresent: false,
+  pinchBase: null,
+  gesture: '',
+  pulse: 0,
+  spin: 0,      // accumulated auto spin angle
+  time: 0,
+};
+
+// ═══════════════════════════════════════════
+//  RENDER LOOP
+// ═══════════════════════════════════════════
+let last = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((ts - last) / 1000, 0.05);
+  last = ts;
+
+  S.time  += dt;
+  S.spin  += S.handPresent ? 0.0005 : 0.0013;
+  S.pulse  = Math.max(0, S.pulse - 0.028);
+
+  // Lerp
+  const lp = S.handPresent ? 0.07 : 0.025;
+  S.rotY  += (S.targetRotY - S.rotY) * lp;
+  S.rotX  += (S.targetRotX - S.rotX) * lp;
+  S.zoom  += (S.targetZoom - S.zoom)  * 0.05;
+
+  // ── DRAW ────────────────────────────────
+  ctx.clearRect(0, 0, W, H);
+
+  // Deep space background
+  ctx.fillStyle = '#00000d';
+  ctx.fillRect(0, 0, W, H);
+
+  // Background stars (fixed, no transform)
+  ctx.save();
+  for (const s of BG) {
+    ctx.globalAlpha = s.a;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(s.x * W, s.y * H, s.s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  // ── Galaxy transform ────────────────────
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(S.zoom, S.zoom);
+
+  // Perspective tilt simulation
+  ctx.transform(
+    1,
+    S.rotX * 0.35,   // vertical tilt (x shear)
+    S.rotY * 0.22,   // side tilt (y shear)
+    1 - Math.abs(S.rotX) * 0.25,
+    0, 0
+  );
+
+  // Slow auto spin
+  ctx.rotate(S.spin);
+
+  // ── Nebula haze ─────────────────────────
+  let g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
+  g.addColorStop(0,    'rgba(200,130,255,0.22)');
+  g.addColorStop(0.2,  'rgba(100,100,220,0.14)');
+  g.addColorStop(0.55, 'rgba(50,60,160,0.07)');
+  g.addColorStop(1,    'rgba(0,0,30,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, R * 1.1, R * 0.46, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer arm haze (blue-ish)
+  let g2 = ctx.createRadialGradient(R*0.3, R*0.08, 0, R*0.3, R*0.08, R*0.5);
+  g2.addColorStop(0,   'rgba(60,120,255,0.10)');
+  g2.addColorStop(1,   'rgba(0,0,0,0)');
+  ctx.fillStyle = g2;
+  ctx.beginPath();
+  ctx.ellipse(R*0.3, R*0.08, R*0.5, R*0.22, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // Core glow
+  let gc = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.20);
+  gc.addColorStop(0,   'rgba(255,220,120,0.60)');
+  gc.addColorStop(0.35,'rgba(255,160,50,0.28)');
+  gc.addColorStop(0.7, 'rgba(255,100,20,0.08)');
+  gc.addColorStop(1,   'rgba(0,0,0,0)');
+  ctx.fillStyle = gc;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, R * 0.20, R * 0.09, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ── Dust ────────────────────────────────
+  ctx.globalCompositeOperation = 'source-over';
+  for (const d of dust) {
+    ctx.globalAlpha = d.a * (1 + S.pulse * 0.3);
+    ctx.fillStyle = 'rgba(10,5,30,1)';
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.sz, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ── Stars ───────────────────────────────
+  for (const s of stars) {
+    s.tw += s.ts * dt;
+    const tw = 0.65 + 0.35 * Math.sin(s.tw);
+    ctx.globalAlpha = s.a * tw;
+
+    // Glow for bigger stars
+    if (s.sz > 1.4) {
+      const sg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.sz * 5);
+      sg.addColorStop(0, s.col);
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.sz * 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = s.col;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.sz, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ── Ripple pulse ────────────────────────
+  if (S.pulse > 0.05) {
+    const pr = S.pulse * R * 1.3;
+    ctx.globalAlpha = S.pulse * 0.45;
+    ctx.strokeStyle = `rgba(180,100,255,1)`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pr, pr * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  // ── HUD ─────────────────────────────────
+  document.getElementById('zv').textContent = S.zoom.toFixed(2) + '×';
+  document.getElementById('rv').textContent = ((S.spin * 180 / Math.PI) % 360).toFixed(1) + '°';
+}
+
+// ═══════════════════════════════════════════
+//  HAND TRACKING (MediaPipe)
+// ═══════════════════════════════════════════
+const vid  = document.getElementById('vid');
+const hc   = document.getElementById('hc');
+const hctx = hc.getContext('2d');
+
+function fingerUp(lm, tip, pip) { return lm[tip].y < lm[pip].y; }
+
+function countFingers(lm) {
+  let n = 0;
+  if (Math.abs(lm[4].x - lm[2].x) > 0.04) n++;        // thumb
+  [[8,6],[12,10],[16,14],[20,18]].forEach(([t,p]) => {
+    if (fingerUp(lm, t, p)) n++;
+  });
+  return n;
+}
+
+function getPinch(lm) {
+  return Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+}
+
+function onHands(res) {
+  hctx.clearRect(0, 0, hc.width, hc.height);
+
+  if (!res.multiHandLandmarks || res.multiHandLandmarks.length === 0) {
+    S.handPresent = false;
+    document.getElementById('hs').textContent = '—';
+    document.getElementById('gesture-lbl').textContent = 'gerakkan tangan di kamera ✋';
+    return;
+  }
+
+  S.handPresent = true;
+  const lm = res.multiHandLandmarks[0];
+
+  // Draw skeleton on mini preview
+  if (typeof drawConnectors !== 'undefined') {
+    drawConnectors(hctx, lm, HAND_CONNECTIONS, { color: 'rgba(100,200,255,0.6)', lineWidth: 1 });
+    drawLandmarks(hctx, lm, { color: 'rgba(180,130,255,0.85)', lineWidth: 0.5, radius: 2 });
+  }
+
+  const fc = countFingers(lm);
+  const pd = getPinch(lm);
+
+  // Palm center (mirrored X)
+  const px = 1 - lm[9].x;  // 0..1
+  const py = lm[9].y;       // 0..1
+
+  // Rotation: map palm pos to rotation
+  S.targetRotY = (px - 0.5) * 2.2;
+  S.targetRotX = (py - 0.5) * 1.4;
+
+  // Gesture
+  let g = '';
+  if      (pd < 0.05)  g = 'pinch';
+  else if (fc >= 5)    g = 'open';
+  else if (fc === 0)   g = 'fist';
+  else if (fc === 1)   g = 'point';
+  else                 g = 'peace';
+
+  S.gesture = g;
+
+  // Pinch = zoom
+  if (g === 'pinch') {
+    if (S.pinchBase === null) { S.pinchBase = pd; S.baseZoom = S.targetZoom; }
+    else {
+      S.targetZoom = Math.max(0.3, Math.min(5, S.baseZoom * (S.pinchBase / Math.max(pd, 0.005))));
+    }
+  } else {
+    S.pinchBase = null;
+  }
+
+  // Fist = ripple
+  if (g === 'fist' && S.pulse < 0.2) S.pulse = 1.0;
+
+  const labels = {
+    pinch: '🤌 pinch → zoom',
+    open:  '✋ tangan terbuka → tilt',
+    fist:  '✊ kepalan → ripple!',
+    point: '☝️ telunjuk → orbit',
+    peace: '✌️ peace → diagonal tilt',
+  };
+  document.getElementById('hs').textContent = 'DETECTED';
+  document.getElementById('gesture-lbl').textContent = labels[g] || g;
+}
+
+async function startCam() {
+  const btn = document.getElementById('btn');
+  const err = document.getElementById('errtxt');
+  btn.textContent = 'memuat...';
+  btn.disabled = true;
+
+  try {
+    const hands = new Hands({
+      locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+    });
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.65,
+      minTrackingConfidence: 0.55,
+    });
+    hands.onResults(onHands);
+
+    const cam = new Camera(vid, {
+      onFrame: async () => {
+        hc.width  = vid.videoWidth  || 320;
+        hc.height = vid.videoHeight || 240;
+        await hands.send({ image: vid });
+      },
+      width: 320, height: 240,
+      facingMode: 'user',
+    });
+
+    await cam.start();
+
+    const ov = document.getElementById('overlay');
+    ov.style.transition = 'opacity .7s';
+    ov.style.opacity = '0';
+    setTimeout(() => ov.remove(), 700);
+
+  } catch (e) {
+    console.error(e);
+    err.textContent = '⚠ Gagal buka kamera. Pastikan izin diberikan.';
+    err.style.display = 'block';
+    btn.textContent = 'COBA LAGI';
+    btn.disabled = false;
+  }
+}
+
+// ── Touch / Mouse fallback ──────────────────
+let lt = null;
+canvas.addEventListener('touchstart', e => {
+  lt = { x: e.touches[0].clientX, y: e.touches[0].clientY, p: null };
+}, { passive: true });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && lt) {
+    S.targetRotY += (e.touches[0].clientX - lt.x) / W * 2.5;
+    S.targetRotX += (e.touches[0].clientY - lt.y) / H * 1.5;
+    S.targetRotX = Math.max(-1.2, Math.min(1.2, S.targetRotX));
+    lt.x = e.touches[0].clientX;
+    lt.y = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    const d = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    if (lt && lt.p) {
+      S.targetZoom *= d / lt.p;
+      S.targetZoom = Math.max(0.3, Math.min(5, S.targetZoom));
+    }
+    if (!lt) lt = {};
+    lt.p = d;
+  }
+}, { passive: false });
+canvas.addEventListener('touchend', () => lt = null, { passive: true });
+
+canvas.addEventListener('mousemove', e => {
+  if (e.buttons === 1) {
+    S.targetRotY += e.movementX * 0.005;
+    S.targetRotX += e.movementY * 0.004;
+  }
+});
+canvas.addEventListener('wheel', e => {
+  S.targetZoom *= e.deltaY < 0 ? 1.1 : 0.9;
+  S.targetZoom = Math.max(0.3, Math.min(5, S.targetZoom));
+}, { passive: true });
+
+// ── Init ────────────────────────────────────
+window.addEventListener('resize', resize);
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
